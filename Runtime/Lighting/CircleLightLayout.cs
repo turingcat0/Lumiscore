@@ -41,5 +41,7 @@ namespace Lumiscore.Lighting
             get => _facing;
             set => _facing = value;
         }
+
+        public string GetName() => "Circle";
     }
 }

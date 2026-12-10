@@ -13,6 +13,7 @@ namespace Lumiscore.Tests.Editor
     public sealed class EvalIntensityModule : ILightStateModule
     {
         public float Value;
+        public string GetName() => "Intensity";
     }
 
     public sealed class EvalLightState : IHasLightModule<EvalIntensityModule>

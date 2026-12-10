@@ -19,6 +19,7 @@ namespace Lumiscore.Core
         private static readonly List<Type> s_EffectTypes = new List<Type>();
         private static readonly Dictionary<Type, object> s_MixersByModule = new Dictionary<Type, object>();
         private static readonly Dictionary<Type, List<Type>> s_DerivedTypeCache = new Dictionary<Type, List<Type>>();
+        private static readonly Dictionary<Type, string> s_DisplayNameCache = new Dictionary<Type, string>();
 
         public static IReadOnlyList<Type> ModuleTypes
         {
@@ -45,6 +46,48 @@ namespace Lumiscore.Core
             s_EffectTypes.Clear();
             s_MixersByModule.Clear();
             s_DerivedTypeCache.Clear();
+            s_DisplayNameCache.Clear();
+        }
+
+        /// <summary>
+        /// Resolves and caches the display name for a concrete extensible type (module, effect, driver, layout)
+        /// by invoking its parameterless <c>GetName()</c> method when available, falling back to <see cref="MemberInfo.Name"/>.
+        /// </summary>
+        public static string GetDisplayName(Type type)
+        {
+            if (type == null)
+            {
+                return string.Empty;
+            }
+
+            if (s_DisplayNameCache.TryGetValue(type, out string cached))
+            {
+                return cached;
+            }
+
+            string resolved = type.Name;
+            if (IsConcreteType(type) && type.GetConstructor(Type.EmptyTypes) != null)
+            {
+                MethodInfo getName = type.GetMethod("GetName", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                if (getName != null && getName.ReturnType == typeof(string))
+                {
+                    try
+                    {
+                        object instance = Activator.CreateInstance(type);
+                        if (getName.Invoke(instance, null) is string customName && !string.IsNullOrEmpty(customName))
+                        {
+                            resolved = customName;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        resolved = type.Name;
+                    }
+                }
+            }
+
+            s_DisplayNameCache[type] = resolved;
+            return resolved;
         }
 
         public static void RegisterMixer<TModule>(IStageModuleMixer<TModule> mixer)

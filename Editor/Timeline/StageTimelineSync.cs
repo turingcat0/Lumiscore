@@ -62,16 +62,22 @@ namespace Lumiscore.Editor.Timeline
                 }
 
                 clipAsset.ClipId = clonedModelClip.Id;
+                SetViewClipDisplayName(clip, clonedModelClip.GetDisplayName());
                 RegisterLiveClipAsset(clipAsset);
                 EditorUtility.SetDirty(clipAsset);
                 EditorUtility.SetDirty(showAsset);
                 return;
             }
 
-            if (!string.IsNullOrEmpty(clipAsset.ClipId) && modelTrack.FindClip(clipAsset.ClipId) != null)
+            if (!string.IsNullOrEmpty(clipAsset.ClipId))
             {
-                RegisterLiveClipAsset(clipAsset);
-                return;
+                IStageClip existingModelClip = modelTrack.FindClip(clipAsset.ClipId);
+                if (existingModelClip != null)
+                {
+                    SetViewClipDisplayName(clip, existingModelClip.GetDisplayName());
+                    RegisterLiveClipAsset(clipAsset);
+                    return;
+                }
             }
 
             Undo.RecordObject(showAsset, "Create Stage Clip");
@@ -79,6 +85,7 @@ namespace Lumiscore.Editor.Timeline
 
             IStageClip newModelClip = modelTrack.CreateClip((float)clip.start, (float)clip.end);
             clipAsset.ClipId = newModelClip.Id;
+            SetViewClipDisplayName(clip, newModelClip.GetDisplayName());
             RegisterLiveClipAsset(clipAsset);
             EditorUtility.SetDirty(clipAsset);
             EditorUtility.SetDirty(showAsset);
@@ -132,20 +139,38 @@ namespace Lumiscore.Editor.Timeline
             float newEaseIn = (float)clip.easeInDuration;
             float newEaseOut = (float)clip.easeOutDuration;
 
-            if (Mathf.Abs(modelClip.StartTime - newStart) <= TimeEpsilon &&
-                Mathf.Abs(modelClip.EndTime - newEnd) <= TimeEpsilon &&
-                Mathf.Abs(modelClip.EaseInDuration - newEaseIn) <= TimeEpsilon &&
-                Mathf.Abs(modelClip.EaseOutDuration - newEaseOut) <= TimeEpsilon)
+            string fallbackName = GetFallbackDisplayName(modelClip);
+            string currentViewName = clip.displayName ?? string.Empty;
+            string trimmedViewName = currentViewName.Trim();
+            string desiredModelName = string.IsNullOrEmpty(trimmedViewName) ||
+                                      trimmedViewName == fallbackName ||
+                                      trimmedViewName == nameof(StageClipAsset)
+                ? string.Empty
+                : currentViewName;
+
+            bool timingChanged =
+                Mathf.Abs(modelClip.StartTime - newStart) > TimeEpsilon ||
+                Mathf.Abs(modelClip.EndTime - newEnd) > TimeEpsilon ||
+                Mathf.Abs(modelClip.EaseInDuration - newEaseIn) > TimeEpsilon ||
+                Mathf.Abs(modelClip.EaseOutDuration - newEaseOut) > TimeEpsilon;
+            bool nameChanged = (modelClip.Name ?? string.Empty) != desiredModelName;
+
+            if (timingChanged || nameChanged)
             {
-                return;
+                Undo.RecordObject(showAsset, nameChanged && !timingChanged ? "Rename Stage Clip" : "Edit Stage Clip");
+                modelClip.StartTime = newStart;
+                modelClip.EndTime = newEnd;
+                modelClip.EaseInDuration = newEaseIn;
+                modelClip.EaseOutDuration = newEaseOut;
+                modelClip.Name = desiredModelName;
+                EditorUtility.SetDirty(showAsset);
             }
 
-            Undo.RecordObject(showAsset, "Edit Stage Clip Timing");
-            modelClip.StartTime = newStart;
-            modelClip.EndTime = newEnd;
-            modelClip.EaseInDuration = newEaseIn;
-            modelClip.EaseOutDuration = newEaseOut;
-            EditorUtility.SetDirty(showAsset);
+            string resolvedDisplayName = modelClip.GetDisplayName();
+            if (clip.displayName != resolvedDisplayName)
+            {
+                SetViewClipDisplayName(clip, resolvedDisplayName);
+            }
         }
 
         public static void HandleTrackChanged(TrackAsset track)
@@ -333,13 +358,15 @@ namespace Lumiscore.Editor.Timeline
                     float targetDuration = Mathf.Max(MinClipDuration, modelClip.Duration);
                     float targetEaseIn = Mathf.Max(0f, modelClip.EaseInDuration);
                     float targetEaseOut = Mathf.Max(0f, modelClip.EaseOutDuration);
+                    string targetDisplayName = modelClip.GetDisplayName();
 
                     if (viewClipsById.TryGetValue(modelClip.Id, out TimelineClip viewClip))
                     {
                         if (Mathf.Abs((float)viewClip.start - targetStart) > TimeEpsilon ||
                             Mathf.Abs((float)viewClip.duration - targetDuration) > TimeEpsilon ||
                             Mathf.Abs((float)viewClip.easeInDuration - targetEaseIn) > TimeEpsilon ||
-                            Mathf.Abs((float)viewClip.easeOutDuration - targetEaseOut) > TimeEpsilon)
+                            Mathf.Abs((float)viewClip.easeOutDuration - targetEaseOut) > TimeEpsilon ||
+                            viewClip.displayName != targetDisplayName)
                         {
                             if (recordUndo && !trackModified)
                             {
@@ -350,6 +377,7 @@ namespace Lumiscore.Editor.Timeline
                             viewClip.duration = targetDuration;
                             viewClip.easeInDuration = targetEaseIn;
                             viewClip.easeOutDuration = targetEaseOut;
+                            viewClip.displayName = targetDisplayName;
                             trackModified = true;
                         }
                     }
@@ -365,6 +393,7 @@ namespace Lumiscore.Editor.Timeline
                         createdClip.duration = targetDuration;
                         createdClip.easeInDuration = targetEaseIn;
                         createdClip.easeOutDuration = targetEaseOut;
+                        createdClip.displayName = targetDisplayName;
 
                         if (createdClip.asset is StageClipAsset createdAsset)
                         {
@@ -454,6 +483,39 @@ namespace Lumiscore.Editor.Timeline
                     }
                 }
             }
+        }
+
+        private static void SetViewClipDisplayName(TimelineClip clip, string displayName)
+        {
+            if (clip == null || clip.displayName == displayName)
+            {
+                return;
+            }
+
+            bool prevSyncing = IsSyncing;
+            IsSyncing = true;
+            try
+            {
+                clip.displayName = displayName;
+            }
+            finally
+            {
+                IsSyncing = prevSyncing;
+            }
+        }
+
+        private static string GetFallbackDisplayName(IStageClip modelClip)
+        {
+            if (modelClip?.Effect != null)
+            {
+                string effectName = modelClip.Effect.GetName();
+                if (!string.IsNullOrEmpty(effectName))
+                {
+                    return effectName;
+                }
+            }
+
+            return "Empty";
         }
 
         private static void RegisterLiveClipAsset(StageClipAsset clipAsset)

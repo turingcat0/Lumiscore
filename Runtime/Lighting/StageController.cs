@@ -33,14 +33,14 @@ namespace Lumiscore.Lighting
         [SerializeField] private StageShowAsset _showAsset;
         [SerializeField] private bool _wrapIndividualLights;
 
-        private readonly List<LightNodeBase> _rootNodes = new List<LightNodeBase>();
-        private readonly Dictionary<LightNodeBase, ILightState> _rootStates = new Dictionary<LightNodeBase, ILightState>();
-        private readonly Dictionary<LightNodeBase, NodeEvalBuffers> _nodeBuffers = new Dictionary<LightNodeBase, NodeEvalBuffers>();
+        [NonSerialized] private readonly List<LightNodeBase> _rootNodes = new List<LightNodeBase>();
+        [NonSerialized] private readonly Dictionary<LightNodeBase, ILightState> _rootStates = new Dictionary<LightNodeBase, ILightState>();
+        [NonSerialized] private readonly Dictionary<LightNodeBase, NodeEvalBuffers> _nodeBuffers = new Dictionary<LightNodeBase, NodeEvalBuffers>();
 
-        private bool _cacheDirty = true;
-        private ulong _lastFrameId = ulong.MaxValue;
-        private float _lastEvaluatedTime = float.NaN;
-        private int _activeGraphCount;
+        [NonSerialized] private bool _cacheDirty = true;
+        [NonSerialized] private ulong _lastFrameId = ulong.MaxValue;
+        [NonSerialized] private float _lastEvaluatedTime = float.NaN;
+        [NonSerialized] private int _activeGraphCount;
 
         public static event Action<StageController> AnyPreviewStarted;
         public static event Action<StageController> AnyPreviewStopped;

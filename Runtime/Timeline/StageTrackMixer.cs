@@ -21,11 +21,6 @@ namespace Lumiscore.Timeline
             }
         }
 
-        public override void OnBehaviourPause(Playable playable, FrameData info)
-        {
-            NotifyStopOnce();
-        }
-
         public override void OnGraphStop(Playable playable)
         {
             NotifyStopOnce();

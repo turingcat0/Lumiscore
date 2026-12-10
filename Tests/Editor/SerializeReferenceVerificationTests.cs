@@ -12,6 +12,7 @@ namespace Lumiscore.Tests.Editor
     public class TestPositionModule : ILightStateModule
     {
         public float Pan;
+        public string GetName() => "Position";
     }
 
     [Serializable]

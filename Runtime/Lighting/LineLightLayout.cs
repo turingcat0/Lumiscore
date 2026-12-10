@@ -27,5 +27,7 @@ namespace Lumiscore.Lighting
             get => _centered;
             set => _centered = value;
         }
+
+        public string GetName() => "Line";
     }
 }

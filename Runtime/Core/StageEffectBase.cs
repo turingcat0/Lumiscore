@@ -18,6 +18,18 @@ namespace Lumiscore.Core
         public StagePresetManager Presets => _presets;
 
         /// <summary>
+        /// Returns the display name shown for this effect in Editor UI and Timeline views.
+        /// Defaults to the concrete class name.
+        /// </summary>
+        public virtual string GetName() => GetType().Name;
+
+        /// <summary>
+        /// Optional tint color displayed on the Timeline clip in the Editor.
+        /// Return <c>null</c> to fall back to automatic detection from serialized color fields.
+        /// </summary>
+        public virtual Color? GetPreviewColor() => null;
+
+        /// <summary>
         /// Deep-clones this effect for clip duplication (e.g., Ctrl+D in Timeline) via reflection,
         /// preserving <see cref="UnityEngine.Object"/> references while cloning arrays, curves, and gradients.
         /// </summary>

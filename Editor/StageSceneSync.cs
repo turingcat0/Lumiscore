@@ -139,6 +139,83 @@ namespace Lumiscore.Editor
             EditorUtility.SetDirty(timelineAsset);
         }
 
+        /// <summary>
+        /// Ensures tracks exist for a single scene <see cref="LightGroup"/> (based on its tree's
+        /// fixture state type) and projects that group into <paramref name="timelineAsset"/>.
+        /// </summary>
+        public static void AddGroupToTimeline(
+            StageController controller,
+            LightGroup group,
+            TimelineAsset timelineAsset)
+        {
+            if (controller == null || group == null || timelineAsset == null ||
+                controller.ShowAsset == null || controller.ShowAsset.Show == null)
+            {
+                return;
+            }
+
+            controller.RebuildSceneTree();
+            group.EnsureNodeId();
+
+            LightGroupNode groupNode = FindGroupNodeById(controller.RootNodes, group.NodeId);
+            if (groupNode == null)
+            {
+                return;
+            }
+
+            StageShowAsset showAsset = controller.ShowAsset;
+            StageShow show = showAsset.Show;
+
+            Type stateType = StageController.ResolveTreeStateType(groupNode);
+            if (stateType != null)
+            {
+                Undo.RecordObject(showAsset, "Add Light Group To Timeline");
+                EnsureTracksForGroup(show, groupNode, stateType);
+                EditorUtility.SetDirty(showAsset);
+            }
+
+            var existingStageTracksById = new Dictionary<string, StageTrackAsset>();
+            foreach (TrackAsset track in timelineAsset.GetOutputTracks())
+            {
+                if (track is StageTrackAsset stageTrack &&
+                    stageTrack.ShowAsset == showAsset &&
+                    !string.IsNullOrEmpty(stageTrack.TrackId))
+                {
+                    existingStageTracksById[stageTrack.TrackId] = stageTrack;
+                }
+            }
+
+            SyncGroupNodeToTimeline(showAsset, show, timelineAsset, null, groupNode, existingStageTracksById);
+            EditorUtility.SetDirty(timelineAsset);
+        }
+
+        private static LightGroupNode FindGroupNodeById(IReadOnlyList<LightNodeBase> nodes, string nodeId)
+        {
+            if (nodes == null || string.IsNullOrEmpty(nodeId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (nodes[i] is LightGroupNode groupNode)
+                {
+                    if (groupNode.Id == nodeId)
+                    {
+                        return groupNode;
+                    }
+
+                    LightGroupNode nested = FindGroupNodeById(groupNode.Children, nodeId);
+                    if (nested != null)
+                    {
+                        return nested;
+                    }
+                }
+            }
+
+            return null;
+        }
+
         private static void AutoDetectRecursive(
             Transform parent,
             IReadOnlyList<Type> driverTypes,
@@ -197,7 +274,7 @@ namespace Lumiscore.Editor
                     var names = new List<string>(matchedDrivers.Count);
                     for (int m = 0; m < matchedDrivers.Count; m++)
                     {
-                        names.Add(matchedDrivers[m].GetType().Name);
+                        names.Add(matchedDrivers[m].GetName());
                     }
 
                     Debug.LogWarning(
@@ -233,7 +310,9 @@ namespace Lumiscore.Editor
 
                 if (!existingStageTracksById.TryGetValue(modelTrack.Id, out StageTrackAsset viewTrack) || viewTrack == null)
                 {
-                    string trackName = modelTrack.ModuleType != null ? modelTrack.ModuleType.Name : "StageTrack";
+                    string trackName = modelTrack.ModuleType != null
+                        ? StageTypeRegistry.GetDisplayName(modelTrack.ModuleType)
+                        : "StageTrack";
                     viewTrack = timelineAsset.CreateTrack<StageTrackAsset>(groupTrack, trackName);
                     viewTrack.ShowAsset = showAsset;
                     viewTrack.TrackId = modelTrack.Id;

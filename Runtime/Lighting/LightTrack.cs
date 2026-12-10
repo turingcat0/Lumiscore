@@ -81,6 +81,7 @@ namespace Lumiscore.Lighting
 
             var clone = new LightClip<TModule>(id)
             {
+                Name = sourceClip.Name,
                 StartTime = startTime,
                 EndTime = endTime,
                 BlendMode = sourceClip.BlendMode,
@@ -133,6 +134,8 @@ namespace Lumiscore.Lighting
             _id = string.IsNullOrEmpty(id) ? Guid.NewGuid().ToString("N") : id;
             _targetNodeId = targetNodeId ?? string.Empty;
         }
+
+        private const float AdjacentClipEpsilon = 0.01f;
 
         [NonSerialized] private readonly List<LightClip<TModule>> _activeClips = new List<LightClip<TModule>>();
         [NonSerialized] private TModule[] _evalBuffer;
@@ -238,6 +241,42 @@ namespace Lumiscore.Lighting
                     ? Mathf.Clamp01(1f - remaining / easeOut)
                     : 1f;
 
+            if (isEaseIn)
+            {
+                LightClip<TModule> adjacentPrevious = FindAdjacentPreviousClip(clip);
+                if (adjacentPrevious != null)
+                {
+                    LightEffectContext prevContext = BuildContext(
+                        targetNode,
+                        adjacentPrevious,
+                        adjacentPrevious.EndTime,
+                        tempoMap,
+                        children,
+                        prevStates);
+                    adjacentPrevious.Effect.Evaluate(prevContext, _secondaryEvalBuffer);
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        mixer.EaseIn(_secondaryEvalBuffer[i], _evalBuffer[i], easeT, _mixBuffer[i]);
+                    }
+
+                    TModule[] swap = _evalBuffer;
+                    _evalBuffer = _mixBuffer;
+                    _mixBuffer = swap;
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        TModule baseModule = workingStates[i].GetModule<TModule>();
+                        TModule result = _mixBuffer[i];
+                        mixer.Blend(baseModule, _evalBuffer[i], clip.Weight, clip.BlendMode, result);
+                        workingStates[i].SetModule(result);
+                        _mixBuffer[i] = baseModule ?? CreateModuleInstance();
+                    }
+
+                    return;
+                }
+            }
+
             for (int i = 0; i < count; i++)
             {
                 TModule baseModule = workingStates[i].GetModule<TModule>();
@@ -260,6 +299,30 @@ namespace Lumiscore.Lighting
                 workingStates[i].SetModule(result);
                 _mixBuffer[i] = baseModule ?? CreateModuleInstance();
             }
+        }
+
+        private LightClip<TModule> FindAdjacentPreviousClip(LightClip<TModule> currentClip)
+        {
+            LightClip<TModule> best = null;
+            float bestGap = float.MaxValue;
+
+            for (int i = 0; i < _clips.Count; i++)
+            {
+                LightClip<TModule> candidate = _clips[i];
+                if (candidate == null || candidate == currentClip || candidate.Effect == null)
+                {
+                    continue;
+                }
+
+                float gap = Mathf.Abs(currentClip.StartTime - candidate.EndTime);
+                if (gap <= AdjacentClipEpsilon && gap < bestGap)
+                {
+                    best = candidate;
+                    bestGap = gap;
+                }
+            }
+
+            return best;
         }
 
         private void EvaluateOverlappingClips(

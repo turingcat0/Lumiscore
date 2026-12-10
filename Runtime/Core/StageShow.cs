@@ -26,6 +26,7 @@ namespace Lumiscore.Core
         private class SerializedClipData
         {
             public string Id;
+            public string Name;
             public float StartTime;
             public float EndTime;
             public StageBlendMode BlendMode;
@@ -170,7 +171,7 @@ namespace Lumiscore.Core
             return track?.FindClip(clipId);
         }
 
-        public bool TryGetEffectPropertyPath(string trackId, string clipId, out string relativePath)
+        public bool TryGetClipPropertyPath(string trackId, string clipId, out string relativePath)
         {
             relativePath = null;
             if (string.IsNullOrEmpty(trackId) || string.IsNullOrEmpty(clipId) || _tracks == null)
@@ -178,25 +179,54 @@ namespace Lumiscore.Core
                 return false;
             }
 
+            int serializedTrackIndex = 0;
             for (int t = 0; t < _tracks.Count; t++)
             {
                 IStageTrack track = _tracks[t];
-                if (track == null || track.Id != trackId)
+                if (track == null)
                 {
                     continue;
                 }
 
-                IReadOnlyList<IStageClip> clips = track.Clips;
-                for (int c = 0; c < clips.Count; c++)
+                if (track.Id == trackId)
                 {
-                    if (clips[c] != null && clips[c].Id == clipId)
+                    IReadOnlyList<IStageClip> clips = track.Clips;
+                    int serializedClipIndex = 0;
+                    for (int c = 0; c < clips.Count; c++)
                     {
-                        relativePath = $"_serializedTracks.Array.data[{t}].Clips.Array.data[{c}].Effect";
-                        return true;
+                        IStageClip clip = clips[c];
+                        if (clip == null)
+                        {
+                            continue;
+                        }
+
+                        if (clip.Id == clipId)
+                        {
+                            relativePath = $"_serializedTracks.Array.data[{serializedTrackIndex}].Clips.Array.data[{serializedClipIndex}]";
+                            return true;
+                        }
+
+                        serializedClipIndex++;
                     }
+
+                    return false;
                 }
+
+                serializedTrackIndex++;
             }
 
+            return false;
+        }
+
+        public bool TryGetEffectPropertyPath(string trackId, string clipId, out string relativePath)
+        {
+            if (TryGetClipPropertyPath(trackId, clipId, out string clipPath))
+            {
+                relativePath = $"{clipPath}.Effect";
+                return true;
+            }
+
+            relativePath = null;
             return false;
         }
 
@@ -238,6 +268,7 @@ namespace Lumiscore.Core
                     trackData.Clips.Add(new SerializedClipData
                     {
                         Id = clip.Id,
+                        Name = clip.Name,
                         StartTime = clip.StartTime,
                         EndTime = clip.EndTime,
                         BlendMode = clip.BlendMode,
@@ -289,6 +320,7 @@ namespace Lumiscore.Core
                         }
 
                         IStageClip clip = track.CreateClip(clipData.StartTime, clipData.EndTime, clipData.Id);
+                        clip.Name = clipData.Name;
                         clip.BlendMode = clipData.BlendMode;
                         clip.Weight = clipData.Weight;
                         clip.EaseInDuration = clipData.EaseInDuration;

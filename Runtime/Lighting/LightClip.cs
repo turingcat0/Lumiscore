@@ -9,6 +9,7 @@ namespace Lumiscore.Lighting
         where TModule : class, ILightStateModule
     {
         [SerializeField] private string _id;
+        [SerializeField] private string _name;
         [SerializeField] private float _startTime;
         [SerializeField] private float _endTime;
         [SerializeField] private StageBlendMode _blendMode = StageBlendMode.Override;
@@ -18,6 +19,12 @@ namespace Lumiscore.Lighting
         [SerializeReference] private StageEffectBase _effect;
 
         public string Id => _id;
+
+        public string Name
+        {
+            get => _name;
+            set => _name = value ?? string.Empty;
+        }
 
         public float StartTime
         {
@@ -62,6 +69,25 @@ namespace Lumiscore.Lighting
         }
 
         StageEffectBase IStageClip.Effect => _effect;
+
+        public string GetDisplayName()
+        {
+            if (!string.IsNullOrEmpty(_name))
+            {
+                return _name;
+            }
+
+            if (_effect != null)
+            {
+                string effectName = _effect.GetName();
+                if (!string.IsNullOrEmpty(effectName))
+                {
+                    return effectName;
+                }
+            }
+
+            return "Empty";
+        }
 
         public bool TrySetEffect(StageEffectBase effect)
         {

@@ -40,5 +40,7 @@ namespace Lumiscore.Lighting
             int cols = _columns > 0 ? _columns : 1;
             return (index / cols, index % cols);
         }
+
+        public string GetName() => "Grid";
     }
 }

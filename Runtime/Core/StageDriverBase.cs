@@ -13,6 +13,12 @@ namespace Lumiscore.Core
         public abstract Type StateType { get; }
 
         /// <summary>
+        /// Returns the display name shown for this driver in Editor UI and diagnostics.
+        /// Defaults to the concrete class name.
+        /// </summary>
+        public virtual string GetName() => GetType().Name;
+
+        /// <summary>
         /// Inspects <paramref name="target"/> (by child hierarchy names, components, etc.) during
         /// fixture auto-detection. Returns true and binds internal references if this driver matches.
         /// </summary>

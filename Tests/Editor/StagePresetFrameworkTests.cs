@@ -12,6 +12,7 @@ namespace Lumiscore.Tests.Editor
     public class PresetTestModule : ILightStateModule
     {
         public float Intensity;
+        public string GetName() => "PresetTest";
     }
 
     [Serializable]
